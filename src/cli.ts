@@ -8,9 +8,9 @@ import { startSmtp } from './smtp.js';
 import { Store } from './store.js';
 
 // stdout belongs to JSON-RPC in --mcp-stdio mode, so every log goes to stderr.
-const log = (...a: unknown[]) => console.error('[otpcatch]', ...a);
+const log = (...a: unknown[]) => console.error('[snagmail]', ...a);
 
-const HELP = `Usage: otpcatch [options]
+const HELP = `Usage: snagmail [options]
   --smtp-port <port>  SMTP port, 1-65535 (default 1025)
   --http-port <port>  Web UI, REST API, /mcp port, 1-65535 (default 8025)
   --mcp-stdio         Serve MCP over stdio (for IDE configs)
@@ -60,7 +60,7 @@ try {
   log(`SMTP catching on 127.0.0.1:${smtpPort}`);
 } catch (e) {
   if (inUse(e)) {
-    log(`SMTP port ${smtpPort} is in use. Another otpcatch may already be running:`);
+    log(`SMTP port ${smtpPort} is in use. Another snagmail may already be running:`);
     log(`  point your MCP client at its URL (default http://127.0.0.1:8025/mcp), or pick another port with --smtp-port.`);
   } else log('SMTP failed:', (e as Error).message);
   process.exit(1);

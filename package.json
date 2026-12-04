@@ -1,10 +1,10 @@
 {
-  "name": "otpcatch",
+  "name": "snagmail",
   "version": "0.1.0",
   "description": "Local SMTP catcher + MCP server that hands OTP codes and verification links to AI agents.",
   "type": "module",
   "bin": {
-    "otpcatch": "dist/cli.js"
+    "snagmail": "dist/cli.js"
   },
   "files": [
     "dist",
@@ -22,13 +22,13 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Sahilhirapara/otpcatch.git"
+    "url": "git+https://github.com/Sahilhirapara/snagmail.git"
   },
-  "homepage": "https://github.com/Sahilhirapara/otpcatch#readme",
+  "homepage": "https://github.com/Sahilhirapara/snagmail#readme",
   "bugs": {
-    "url": "https://github.com/Sahilhirapara/otpcatch/issues"
+    "url": "https://github.com/Sahilhirapara/snagmail/issues"
   },
-  "mcpName": "io.github.Sahilhirapara/otpcatch",
+  "mcpName": "io.github.Sahilhirapara/snagmail",
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/hono": "^2.0.2",

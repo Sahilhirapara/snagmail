@@ -24,7 +24,7 @@ test('#10 unknown flag -> usage text + exit 1, no stack trace', async () => {
   const o = collect(p);
   assert.equal(await exited(p, 15_000), 1);
   assert.match(o.err, /Unknown option '--bogus'/);
-  assert.match(o.err, /Usage: otpcatch/);
+  assert.match(o.err, /Usage: snagmail/);
   assert.doesNotMatch(o.err, /\n\s+at /);
 });
 
@@ -35,7 +35,7 @@ for (const [flag, val] of [['--smtp-port', '0'], ['--http-port', '70000'], ['--m
     const o = collect(p);
     assert.equal(await exited(p, 15_000), 1);
     assert.match(o.err, new RegExp(`invalid ${flag}`));
-    assert.match(o.err, /Usage: otpcatch/);
+    assert.match(o.err, /Usage: snagmail/);
   });
 }
 

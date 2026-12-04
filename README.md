@@ -1,4 +1,4 @@
-# otpcatch
+# snagmail
 
 Local fake SMTP server + MCP server. Your app's outgoing test mail never leaves `localhost`;
 OTP codes and verification links are extracted for you and handed to AI agents (MCP) or test suites (REST).
@@ -7,7 +7,7 @@ Receive-only: it never sends mail. In-memory, no Docker, no database.
 ## Quick start
 
 ```bash
-npx otpcatch
+npx snagmail
 ```
 
 - SMTP catcher: `127.0.0.1:1025`
@@ -23,49 +23,49 @@ SMTP_SECURE=false
 
 ## MCP setup
 
-**Stdio** (the client launches otpcatch itself; it also starts the SMTP catcher and UI):
+**Stdio** (the client launches snagmail itself; it also starts the SMTP catcher and UI):
 
 ```bash
-claude mcp add --transport stdio otpcatch -- npx -y otpcatch --mcp-stdio
+claude mcp add --transport stdio snagmail -- npx -y snagmail --mcp-stdio
 ```
 
 Claude Code `.mcp.json`, Cursor `.cursor/mcp.json`, Claude Desktop (all use `mcpServers`):
 
 ```json
-{ "mcpServers": { "otpcatch": { "command": "npx", "args": ["-y", "otpcatch", "--mcp-stdio"] } } }
+{ "mcpServers": { "snagmail": { "command": "npx", "args": ["-y", "snagmail", "--mcp-stdio"] } } }
 ```
 
 VS Code `.vscode/mcp.json` (this file uses `servers`, not `mcpServers`):
 
 ```json
-{ "servers": { "otpcatch": { "type": "stdio", "command": "npx", "args": ["-y", "otpcatch", "--mcp-stdio"] } } }
+{ "servers": { "snagmail": { "type": "stdio", "command": "npx", "args": ["-y", "snagmail", "--mcp-stdio"] } } }
 ```
 
-**HTTP** (run `npx otpcatch` yourself, then connect; use this when several windows/agents share one inbox):
+**HTTP** (run `npx snagmail` yourself, then connect; use this when several windows/agents share one inbox):
 
 ```bash
-claude mcp add --transport http otpcatch http://127.0.0.1:8025/mcp
+claude mcp add --transport http snagmail http://127.0.0.1:8025/mcp
 ```
 
 Claude Code `.mcp.json`:
 
 ```json
-{ "mcpServers": { "otpcatch": { "type": "http", "url": "http://127.0.0.1:8025/mcp" } } }
+{ "mcpServers": { "snagmail": { "type": "http", "url": "http://127.0.0.1:8025/mcp" } } }
 ```
 
 Cursor `.cursor/mcp.json`:
 
 ```json
-{ "mcpServers": { "otpcatch": { "url": "http://127.0.0.1:8025/mcp" } } }
+{ "mcpServers": { "snagmail": { "url": "http://127.0.0.1:8025/mcp" } } }
 ```
 
 VS Code `.vscode/mcp.json`:
 
 ```json
-{ "servers": { "otpcatch": { "type": "http", "url": "http://127.0.0.1:8025/mcp" } } }
+{ "servers": { "snagmail": { "type": "http", "url": "http://127.0.0.1:8025/mcp" } } }
 ```
 
-Only one otpcatch can own the SMTP port. A second instance exits with an error; connect to the first one over HTTP instead.
+Only one snagmail can own the SMTP port. A second instance exits with an error; connect to the first one over HTTP instead.
 
 ## MCP tools
 
@@ -93,7 +93,7 @@ Link types: `verify`, `reset_password`, `magic_link`, `unsubscribe`, `other`.
 --max-emails <n>    Emails kept in memory (default 200)
 ```
 
-If the HTTP port is busy in `--mcp-stdio` mode, otpcatch warns on stderr and keeps running without the UI.
+If the HTTP port is busy in `--mcp-stdio` mode, snagmail warns on stderr and keeps running without the UI.
 
 ## REST API
 

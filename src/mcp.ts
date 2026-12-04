@@ -5,7 +5,7 @@ import { type Store, summarize } from './store.js';
 const json = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v, null, 2) }] });
 
 export function buildMcp(store: Store): McpServer {
-  const s = new McpServer({ name: 'otpcatch', version: '0.1.0' });
+  const s = new McpServer({ name: 'snagmail', version: '0.1.0' });
 
   s.registerTool('wait_for_email', {
     description:
