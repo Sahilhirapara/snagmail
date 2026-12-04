@@ -1,71 +1,278 @@
 <!doctype html>
+<html lang="en">
 <meta charset="utf-8">
 <title>otpcatch</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <style>
-*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;display:flex;height:100vh;color:#1a1a1a}
-#side{width:340px;border-right:1px solid #ddd;display:flex;flex-direction:column}
-#bar{display:flex;gap:6px;padding:8px;border-bottom:1px solid #ddd}#bar input{flex:1;padding:6px}
-#list{overflow:auto;flex:1}.row{padding:8px 10px;border-bottom:1px solid #eee;cursor:pointer}
-.row:hover{background:#f5f5f5}.row.sel{background:#e8f0fe}.row b,.row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row small{color:#666}.otp{font:600 12px monospace;background:#fff3c4;padding:1px 5px;border-radius:3px}
-#main{flex:1;display:flex;flex-direction:column;min-width:0}#head{padding:12px;border-bottom:1px solid #ddd}
-#head h2{margin:0 0 6px;font-size:16px}#head .meta{color:#666;font-size:12px}#pins{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-button{padding:5px 10px;cursor:pointer}#otpbtn{font:600 16px monospace;background:#fff3c4;border:1px solid #e0c96a}
-#tabs{display:flex;gap:2px;padding:6px 12px 0;border-bottom:1px solid #ddd}#tabs button{border:1px solid #ddd;border-bottom:0;background:#fafafa}#tabs .on{background:#fff;font-weight:600}
-#body{flex:1;overflow:auto;min-height:0}iframe{width:100%;height:100%;border:0}pre{margin:0;padding:12px;white-space:pre-wrap;word-break:break-word}
-#empty{margin:auto;color:#888}
-@media(prefers-color-scheme:dark){body{background:#181818;color:#e8e8e8}#side,#bar,#head,#tabs,.row{border-color:#333}.row:hover{background:#222}.row.sel{background:#1f2f4a}#tabs button{background:#222;color:#ddd;border-color:#333}#tabs .on{background:#181818}.row small{color:#999}}
-</style>
-<div id="side"><div id="bar"><input id="q" placeholder="Search recipient / subject"><button id="clr">Clear</button></div><div id="list"></div></div>
-<div id="main"><div id="empty">Waiting for mail on SMTP… point your app at 127.0.0.1:1025</div></div>
-<script>
-const $=s=>document.querySelector(s),api='/api/v1/emails';
-let emails=[],sel=null,cur=null,tab='html';
-const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
-async function load(){emails=await (await fetch(api)).json();renderList()}
-function renderList(){
-  const q=$('#q').value.toLowerCase(),L=$('#list');L.replaceChildren();
-  for(const e of emails){
-    if(q&&!(e.subject+e.envelope_to.join()).toLowerCase().includes(q))continue;
-    const r=el('div',{className:'row'+(e.id===sel?' sel':''),onclick:()=>open(e.id)},
-      el('b',{textContent:e.subject||'(no subject)'}),el('small',{textContent:'to '+e.to+' · '+new Date(e.received_at).toLocaleTimeString()}));
-    if(e.extracted_otp)r.append(el('span',{className:'otp',textContent:e.extracted_otp}));
-    L.append(r);
-  }
+:root{
+  --bg:#f5f6f8;--surface:#fff;--surface2:#f9fafb;--border:#e4e7ec;--text:#101828;--muted:#667085;
+  --accent:#4f46e5;--accent-soft:#eef2ff;--accent-text:#3730a3;--hover:#f2f4f7;--sel:#eef2ff;
+  --ok:#067647;--ok-bg:#ecfdf3;--warn:#b54708;--warn-bg:#fffaeb;--magic:#6941c6;--magic-bg:#f4f3ff;--gray-bg:#f2f4f7;
+  --danger:#b42318;--shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
 }
-async function open(id){sel=id;cur=await (await fetch(api+'/'+id)).json();renderList();renderMain()}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0b0d12;--surface:#12151c;--surface2:#0f1218;--border:#242938;--text:#e7e9ee;--muted:#8b93a7;
+  --accent:#818cf8;--accent-soft:#1c2040;--accent-text:#c7d2fe;--hover:#181c26;--sel:#1a1f3a;
+  --ok:#6ce9a6;--ok-bg:#0c2a1c;--warn:#fec84b;--warn-bg:#2b1d05;--magic:#b692f6;--magic-bg:#21163f;--gray-bg:#1b1f2a;
+  --danger:#fda29b;--shadow:none;
+}}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;cursor:pointer}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+/* top bar */
+#top{height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border)}
+#logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;letter-spacing:-.01em}
+#logo i{width:26px;height:26px;border-radius:8px;background:var(--accent);color:#fff;display:grid;place-items:center;font:700 13px ui-monospace,monospace;font-style:normal}
+#status{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;margin-left:4px}
+#dot{width:8px;height:8px;border-radius:50%;background:#98a2b3}
+#status.on #dot{background:#12b76a;box-shadow:0 0 0 3px rgba(18,183,106,.2)}
+#status.off #dot{background:#f04438}
+#top .sp{flex:1}
+.btn{border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:6px 12px;font-weight:500;box-shadow:var(--shadow)}
+.btn:hover{background:var(--hover)}
+.btn.danger.armed{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn:focus-visible,.row:focus-visible,#tabs button:focus-visible,#q:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* layout */
+#app{flex:1;min-height:0;display:grid;grid-template-columns:minmax(280px,360px) 1fr}
+#side{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--border);background:var(--surface)}
+#search{padding:10px;border-bottom:1px solid var(--border);position:relative}
+#q{width:100%;padding:8px 34px 8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--text);font:inherit}
+#search kbd{position:absolute;right:20px;top:18px;font:11px ui-monospace,monospace;color:var(--muted);border:1px solid var(--border);border-radius:4px;padding:0 5px;background:var(--surface)}
+#list{flex:1;overflow:auto}
+.row{display:grid;grid-template-columns:34px 1fr auto;gap:2px 10px;padding:11px 12px;border-bottom:1px solid var(--border);cursor:pointer;position:relative}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--sel)}
+.row.sel::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--accent)}
+.av{grid-row:1/3;width:34px;height:34px;border-radius:50%;background:var(--gray-bg);color:var(--muted);display:grid;place-items:center;font-weight:600;align-self:center;text-transform:uppercase}
+.row .subj{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.seen .subj{font-weight:500}
+.row .time{font-size:12px;color:var(--muted);white-space:nowrap}
+.row .who{grid-column:2/4;display:flex;align-items:center;gap:8px;min-width:0;color:var(--muted);font-size:12.5px}
+.row .who span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip{font:600 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;background:var(--accent-soft);color:var(--accent-text);border-radius:6px;padding:1px 7px;flex:none}
+.new{width:8px;height:8px;border-radius:50%;background:var(--accent);display:inline-block;margin-right:6px}
+#count{padding:8px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--border)}
+#none{padding:24px 16px;color:var(--muted);text-align:center}
+
+/* detail */
+#main{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:auto}
+#empty{margin:auto;max-width:420px;padding:32px;text-align:center}
+#empty .pulse{width:56px;height:56px;margin:0 auto 18px;border-radius:50%;background:var(--accent-soft);display:grid;place-items:center;position:relative}
+#empty .pulse::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--accent);opacity:.5;animation:ping 1.8s ease-out infinite}
+#empty .pulse b{width:14px;height:14px;border-radius:50%;background:var(--accent)}
+@keyframes ping{to{transform:scale(1.7);opacity:0}}
+@media (prefers-reduced-motion:reduce){#empty .pulse::after{animation:none}}
+#empty h2{margin:0 0 6px;font-size:18px}
+#empty p{margin:0 0 16px;color:var(--muted)}
+#empty pre{margin:0;text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:13px}
+#detail{display:flex;flex-direction:column;min-height:100%;padding:20px 24px 24px;gap:16px;max-width:980px;width:100%}
+#detail h1{margin:0;font-size:20px;letter-spacing:-.01em;line-height:1.3;word-break:break-word}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;color:var(--muted);font-size:13px;margin-top:6px}
+.meta b{color:var(--text);font-weight:500;word-break:break-all}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+#otp{display:flex;align-items:center;gap:16px;padding:14px 18px;flex-wrap:wrap}
+#otp .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+#otp .code{font:700 32px/1.1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.14em;color:var(--accent-text);background:var(--accent-soft);border-radius:10px;padding:8px 16px;border:0;cursor:pointer}
+#otp .code:hover{filter:brightness(.97)}
+#otp .hint{color:var(--muted);font-size:12px}
+#links{padding:6px 8px}
+#links h3{margin:8px 10px 4px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.lk{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px}
+.lk:hover{background:var(--hover)}
+.tag{font-size:11px;font-weight:600;border-radius:999px;padding:2px 9px;flex:none;background:var(--gray-bg);color:var(--muted)}
+.tag.verify{background:var(--ok-bg);color:var(--ok)}
+.tag.reset_password{background:var(--warn-bg);color:var(--warn)}
+.tag.magic_link{background:var(--magic-bg);color:var(--magic)}
+.lk a{color:var(--accent);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.lk a:hover{text-decoration:underline}
+.lk .btn{padding:3px 9px;font-size:12px;box-shadow:none}
+.atts{display:flex;gap:8px;flex-wrap:wrap}
+.att{font-size:12px;border:1px solid var(--border);border-radius:8px;padding:3px 9px;color:var(--muted);background:var(--surface)}
+#tabs{display:flex;gap:4px;border-bottom:1px solid var(--border)}
+#tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 12px;color:var(--muted);font-weight:500;margin-bottom:-1px}
+#tabs button:hover{color:var(--text)}
+#tabs button.on{color:var(--accent);border-bottom-color:var(--accent)}
+#tabs button:disabled{opacity:.4;cursor:default}
+#body{flex:1;min-height:360px;border-radius:12px;overflow:hidden;border:1px solid var(--border);background:var(--surface)}
+#body iframe{display:block;width:100%;height:100%;min-height:360px;border:0;background:#fff}
+#body pre{margin:0;padding:16px;white-space:pre-wrap;word-break:break-word;font-size:13px;line-height:1.55;overflow:auto;height:100%}
+
+#toast{position:fixed;bottom:20px;left:50%;transform:translate(-50%,20px);background:#101828;color:#fff;padding:8px 14px;border-radius:8px;opacity:0;transition:.2s;pointer-events:none;font-weight:500}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:760px){
+  #app{grid-template-columns:1fr;grid-template-rows:minmax(160px,38%) 1fr}
+  #side{border-right:0;border-bottom:1px solid var(--border)}
+  #detail{padding:14px}
+  #otp .code{font-size:26px}
+}
+</style>
+
+<header id="top">
+  <div id="logo"><i>@</i>otpcatch</div>
+  <div id="status" role="status"><span id="dot"></span><span id="stxt">connecting…</span></div>
+  <div class="sp"></div>
+  <button class="btn danger" id="clr" title="Delete every email">Clear inbox</button>
+</header>
+
+<div id="app">
+  <aside id="side">
+    <div id="search"><input id="q" type="search" placeholder="Search recipient, sender, subject" aria-label="Search emails"><kbd>/</kbd></div>
+    <div id="list" role="listbox" aria-label="Emails"></div>
+    <div id="count"></div>
+  </aside>
+  <main id="main"></main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $=s=>document.querySelector(s), api='/api/v1/emails';
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+let emails=[], sel=null, cur=null, tab='html';
+const seen=new Set();
+
+/* ---------- helpers ---------- */
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),1400)}
+async function copy(text,msg){
+  try{await navigator.clipboard.writeText(text)}catch{ // clipboard API needs a secure context; 127.0.0.1 counts, but be safe
+    const a=el('textarea',{value:text});document.body.append(a);a.select();document.execCommand('copy');a.remove()}
+  toast(msg||'Copied')}
+function rel(iso){
+  const s=Math.max(0,(Date.now()-new Date(iso))/1000);
+  if(s<10)return'just now'; if(s<60)return Math.floor(s)+'s ago'; if(s<3600)return Math.floor(s/60)+'m ago';
+  if(s<86400)return Math.floor(s/3600)+'h ago'; return new Date(iso).toLocaleDateString()}
+const size=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB';
+const TYPE={verify:'Verify',reset_password:'Reset password',magic_link:'Magic link',unsubscribe:'Unsubscribe',other:'Link'};
+
+/* ---------- data ---------- */
+async function load(){emails=await (await fetch(api)).json();emails.forEach(e=>{if(e.id===sel)seen.add(e.id)});renderList()}
+async function open(id){
+  sel=id;seen.add(id);
+  const r=await fetch(api+'/'+id);
+  if(!r.ok){sel=cur=null;await load();renderMain();return} // evicted/cleared meanwhile
+  cur=await r.json();
+  if(tab==='html'&&!cur.html)tab='text';
+  renderList();renderMain();
+}
+
+/* ---------- list ---------- */
+function visible(){const q=$('#q').value.trim().toLowerCase();
+  return q?emails.filter(e=>(e.subject+' '+e.from+' '+e.envelope_to.join(' ')).toLowerCase().includes(q)):emails}
+function renderList(){
+  const L=$('#list'),V=visible();L.replaceChildren();
+  if(!V.length)L.append(el('div',{id:'none',textContent:emails.length?'No emails match your search.':'No emails yet.'}));
+  for(const e of V){
+    const row=el('div',{className:'row'+(e.id===sel?' sel':'')+(seen.has(e.id)?' seen':''),tabIndex:0,role:'option',onclick:()=>open(e.id),
+      onkeydown:ev=>{if(ev.key==='Enter')open(e.id)}});
+    row.setAttribute('aria-selected',e.id===sel);
+    const subj=el('div',{className:'subj'});
+    if(!seen.has(e.id))subj.append(el('span',{className:'new'}));
+    subj.append(e.subject||'(no subject)');
+    const who=el('div',{className:'who'},el('span',{textContent:'to '+e.to}));
+    if(e.extracted_otp)who.append(el('span',{className:'chip',textContent:e.extracted_otp}));
+    row.append(el('div',{className:'av',textContent:(e.from||'?')[0]}),subj,el('div',{className:'time',textContent:rel(e.received_at)}),who);
+    L.append(row);
+  }
+  $('#count').textContent=emails.length+' email'+(emails.length===1?'':'s')+(visible().length!==emails.length?' · '+visible().length+' shown':'');
+}
+
+/* ---------- detail ---------- */
+function renderEmpty(){
+  $('#main').replaceChildren(el('div',{id:'empty'},
+    el('div',{className:'pulse'},el('b')),
+    el('h2',{textContent:'Waiting for mail'}),
+    el('p',{textContent:'Point your app at this catcher. Nothing ever leaves your machine.'}),
+    el('pre',{className:'mono',textContent:'SMTP_HOST=127.0.0.1\nSMTP_PORT=1025\nSMTP_SECURE=false'})));
+}
 function renderMain(){
-  const e=cur,M=$('#main');M.replaceChildren();
-  const pins=el('div',{id:'pins'});
-  if(e.extracted_otp)pins.append(el('button',{id:'otpbtn',textContent:e.extracted_otp,title:'Click to copy',onclick:ev=>{navigator.clipboard.writeText(e.extracted_otp);ev.target.textContent='copied';setTimeout(()=>ev.target.textContent=e.extracted_otp,900)}}));
-  const links=e.action_links.filter(l=>l.type!=='unsubscribe'&&l.type!=='other');
-  const primary=links[0]||e.action_links.find(l=>l.type!=='unsubscribe');
-  if(primary)pins.append(el('a',{href:primary.url,target:'_blank',rel:'noopener',textContent:'Open: '+(primary.label||primary.type)}));
-  M.append(el('div',{id:'head'},el('h2',{textContent:e.subject}),
-    el('div',{className:'meta',textContent:`from ${e.from} → ${e.envelope_to.join(', ')}`}),pins));
-  const tabs=el('div',{id:'tabs'});
-  for(const [k,n] of [['html','HTML'],['text','Clean text'],['raw','Raw'],['json','JSON']])
-    tabs.append(el('button',{textContent:n,className:tab===k?'on':'',onclick:()=>{tab=k;renderMain()}}));
-  M.append(tabs);
+  const e=cur;if(!e)return renderEmpty();
+  const M=$('#main'),D=el('div',{id:'detail'});M.replaceChildren(D);
+
+  D.append(el('div',{},el('h1',{textContent:e.subject||'(no subject)'}),
+    el('div',{className:'meta'},
+      el('span',{textContent:'From'}),el('b',{textContent:e.from}),
+      el('span',{textContent:'To'}),el('b',{textContent:e.envelope_to.join(', ')}),
+      ...(e.cc?[el('span',{textContent:'Cc'}),el('b',{textContent:e.cc})]:[]),
+      el('span',{textContent:'Received'}),el('b',{textContent:new Date(e.received_at).toLocaleString()+' · '+rel(e.received_at)}))));
+
+  if(e.extracted_otp)D.append(el('div',{id:'otp',className:'card'},
+    el('div',{},el('div',{className:'lbl',textContent:'Verification code'})),
+    el('button',{className:'code',title:'Copy code (c)',textContent:e.extracted_otp,onclick:()=>copy(e.extracted_otp,'Code copied')}),
+    el('span',{className:'hint',textContent:'Click to copy'})));
+
+  if(e.action_links.length){
+    const box=el('div',{id:'links',className:'card'},el('h3',{textContent:'Links'}));
+    for(const l of e.action_links)box.append(el('div',{className:'lk'},
+      el('span',{className:'tag '+l.type,textContent:TYPE[l.type]||'Link'}),
+      el('a',{href:l.url,target:'_blank',rel:'noopener noreferrer',title:l.url,textContent:l.label||l.url}),
+      el('button',{className:'btn',textContent:'Copy',onclick:()=>copy(l.url,'Link copied')})));
+    D.append(box);
+  }
+  if(e.attachments.length)D.append(el('div',{className:'atts'},...e.attachments.map(a=>el('span',{className:'att',textContent:'Attachment: '+(a.filename||'unnamed')+' · '+size(a.size)}))));
+
+  const tabs=el('div',{id:'tabs',role:'tablist'});
+  for(const [k,n] of [['html','HTML'],['text','Clean text'],['raw','Raw'],['json','JSON']]){
+    const b=el('button',{textContent:n,className:tab===k?'on':'',onclick:()=>{tab=k;renderMain()}});
+    b.setAttribute('role','tab');b.setAttribute('aria-selected',tab===k);
+    if(k==='html'&&!e.html)b.disabled=true;
+    tabs.append(b);
+  }
+  D.append(tabs);
+
   const B=el('div',{id:'body'});
-  if(tab==='html'){
+  if(tab==='html'&&e.html){
     // sandbox="" = no scripts; CSP blocks remote loads (tracking pixels)
     const csp='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'">';
-    B.append(el('iframe',{sandbox:'',srcdoc:csp+(e.html||'<pre>'+e.clean_text.replace(/</g,'&lt;')+'</pre>')}));
-  }else B.append(el('pre',{textContent:tab==='text'?e.clean_text:tab==='raw'?e.raw:JSON.stringify({...e,html:undefined,raw:undefined},null,2)}));
-  M.append(B);
+    B.append(el('iframe',{sandbox:'',title:'Email HTML preview',srcdoc:csp+e.html}));
+  }else B.append(el('pre',{className:'mono',textContent:
+    tab==='raw'?e.raw:tab==='json'?JSON.stringify({...e,html:undefined,raw:undefined},null,2):e.clean_text}));
+  D.append(B);
 }
-$('#q').oninput=renderList;
-$('#clr').onclick=async()=>{await fetch(api,{method:'DELETE'})};
+
+/* ---------- live feed ---------- */
+function setStatus(on){const s=$('#status');s.className=on?'on':'off';$('#stxt').textContent=on?'live':'reconnecting…'}
 function connect(){
   const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+  ws.onopen=()=>setStatus(true);
   ws.onmessage=async m=>{const d=JSON.parse(m.data);
-    if(d.type==='email'){if(!emails.some(e=>e.id===d.email.id)){emails.unshift(d.email);renderList()}} // de-dupe: load() and the first push can overlap
-    else{ // a (possibly filtered) clear: re-fetch instead of assuming everything is gone
+    if(d.type==='email'){
+      if(!emails.some(e=>e.id===d.email.id)){emails.unshift(d.email);renderList()} // de-dupe: load() and the first push can overlap
+      if(!sel)open(d.email.id); // nothing open yet: show the new mail straight away
+    }else{ // a (possibly filtered) clear: re-fetch instead of assuming everything is gone
       await load();
-      if(sel&&!emails.some(e=>e.id===sel)){sel=cur=null;$('#main').replaceChildren(el('div',{id:'empty',textContent:'That email was cleared'}))}}};
-  ws.onclose=()=>setTimeout(()=>{connect();load()},1000);
+      if(sel&&!emails.some(e=>e.id===sel)){sel=cur=null;renderEmpty()}
+    }};
+  ws.onclose=()=>{setStatus(false);setTimeout(()=>{connect();load()},1000)};
 }
-load();connect();
+
+/* ---------- controls ---------- */
+$('#q').oninput=renderList;
+$('#clr').onclick=async ev=>{
+  const b=ev.currentTarget;
+  if(!b.classList.contains('armed')){ // two-step confirm, no modal
+    b.classList.add('armed');b.textContent='Click again to confirm';
+    b.t=setTimeout(()=>{b.classList.remove('armed');b.textContent='Clear inbox'},2500);return}
+  clearTimeout(b.t);b.classList.remove('armed');b.textContent='Clear inbox';
+  await fetch(api,{method:'DELETE'});toast('Inbox cleared');
+};
+document.addEventListener('keydown',ev=>{
+  const typing=/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if(ev.key==='/'&&!typing){ev.preventDefault();$('#q').focus();return}
+  if(ev.key==='Escape'&&typing){document.activeElement.blur();return}
+  if(typing||ev.metaKey||ev.ctrlKey||ev.altKey)return;
+  if(ev.key==='c'&&cur&&cur.extracted_otp){copy(cur.extracted_otp,'Code copied');return}
+  const step={ArrowDown:1,j:1,ArrowUp:-1,k:-1}[ev.key];
+  if(step){const V=visible();if(!V.length)return;ev.preventDefault();
+    const i=V.findIndex(e=>e.id===sel);open(V[Math.min(V.length-1,Math.max(0,i+step))].id)}
+});
+setInterval(renderList,30000); // refresh relative times
+
+renderEmpty();
+load().then(()=>{if(!sel&&emails[0])open(emails[0].id)}); // page opened with mail already waiting: show the newest
+connect();
 </script>
