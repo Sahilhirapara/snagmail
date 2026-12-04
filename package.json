@@ -20,6 +20,15 @@
     "prepublishOnly": "npm run build"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sahilhirapara/otpcatch.git"
+  },
+  "homepage": "https://github.com/Sahilhirapara/otpcatch#readme",
+  "bugs": {
+    "url": "https://github.com/Sahilhirapara/otpcatch/issues"
+  },
+  "mcpName": "io.github.Sahilhirapara/otpcatch",
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/hono": "^2.0.2",
