@@ -53,7 +53,7 @@ function classify(url: string, label: string): LinkType {
 export function extractLinks(text: string, html: string): ActionLink[] {
   const out = new Map<string, ActionLink>();
   const add = (raw: string, label: string) => {
-    const url = decode(raw).replace(/[.,;:!?)]+$/, '');
+    const url = decode(raw).replace(/[.,;:!?)\]]+$/, '');
     if (!/^https?:\/\//i.test(url) || out.has(url)) return;
     label = label.replace(/\s+/g, ' ').trim();
     out.set(url, { type: classify(url, label), label, url });
@@ -61,6 +61,6 @@ export function extractLinks(text: string, html: string): ActionLink[] {
   for (const m of html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
     add(m[1], decode(m[2].replace(/<[^>]+>/g, '')));
   }
-  for (const m of text.matchAll(/https?:\/\/[^\s<>"']+/g)) add(m[0], '');
+  for (const m of text.matchAll(/https?:\/\/[^\s<>"'\]]+/g)) add(m[0], '');
   return [...out.values()];
 }

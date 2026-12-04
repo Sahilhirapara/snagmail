@@ -28,3 +28,8 @@ test('links classified + deduped', () => {
 test('cleanText strips html/css', () => {
   assert.equal(cleanText('', '<style>p{}</style><p>Hi&nbsp;there</p><p>Code 1</p>'), 'Hi there\nCode 1');
 });
+
+test('bracketed bare URL (nodemailer text part) does not duplicate link', () => {
+  const l = extractLinks('Verify Email [http://localhost:3000/verify?token=abc123]', '<a href="http://localhost:3000/verify?token=abc123">Verify Email</a>');
+  assert.equal(l.length, 1);
+});
