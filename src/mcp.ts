@@ -16,8 +16,8 @@ export function buildMcp(store: Store): McpServer {
       timeout_ms: z.number().int().min(0).max(300_000).default(30_000),
       since_timestamp: z.string().optional().describe('ISO time; only mail received after it'),
     }),
-  }, async ({ to, subject_contains, timeout_ms, since_timestamp }) => {
-    const e = await store.wait({ to, subject_contains, since: since_timestamp }, timeout_ms);
+  }, async ({ to, subject_contains, timeout_ms, since_timestamp }, ctx) => {
+    const e = await store.wait({ to, subject_contains, since: since_timestamp }, timeout_ms, ctx.mcpReq.signal);
     return json(e ? summarize(e) : { timed_out: true, timeout_ms });
   });
 

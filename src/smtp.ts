@@ -18,7 +18,8 @@ export function startSmtp(store: Store, port: number): Promise<SMTPServer> {
       stream.on('end', async () => {
         try {
           const raw = Buffer.concat(chunks);
-          const m = await simpleParser(raw);
+          // html-only mail: skip mailparser's html->text so our td-aware stripper in extract.ts runs
+          const m = await simpleParser(raw, { skipHtmlToText: true });
           const html = typeof m.html === 'string' ? m.html : '';
           const text = cleanText(m.text ?? '', html);
           const envelope_to = session.envelope.rcptTo.map((r) => r.address);

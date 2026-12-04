@@ -16,7 +16,7 @@
   "scripts": {
     "dev": "tsx src/cli.ts",
     "build": "tsc",
-    "test": "node --import tsx --test test/extractor.test.ts test/e2e.test.ts",
+    "test": "node --import tsx --test test/extractor.test.ts test/extract.regress.test.ts test/store.test.ts test/e2e.test.ts test/http.regress.test.ts test/cli.test.ts",
     "prepublishOnly": "npm run build"
   },
   "license": "MIT",

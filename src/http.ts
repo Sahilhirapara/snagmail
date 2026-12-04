@@ -5,14 +5,28 @@ import { createMcpHonoApp } from '@modelcontextprotocol/hono';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/server';
 import { WebSocketServer } from 'ws';
 import { buildMcp } from './mcp.js';
-import { type Store, summarize } from './store.js';
+import { FilterError, type Store, summarize } from './store.js';
 
 const ui = readFileSync(new URL('../ui/index.html', import.meta.url), 'utf8');
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
+/** No Origin (curl, Node clients) is fine; a malformed one ("null", garbage) is not. Never throws. */
+export function originAllowed(origin?: string): boolean {
+  if (!origin) return true;
+  try { return LOCAL.has(new URL(origin).hostname); } catch { return false; }
+}
+
+/** timeout_ms from a query string: missing/blank/garbage -> 30s default, 0 is honoured, capped at 5 min. */
+export function parseTimeout(raw?: string): number {
+  const n = raw === undefined || raw.trim() === '' ? NaN : Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 300_000) : 30_000;
+}
+
 export function startHttp(store: Store, port: number): Promise<Server> {
   // createMcpHonoApp: Host/Origin checks (DNS-rebinding guard) + parsedBody
   const app = createMcpHonoApp({ host: '127.0.0.1' });
+
+  app.onError((err, c) => (err instanceof FilterError ? c.json({ error: err.message }, 400) : c.json({ error: 'internal_error' }, 500)));
 
   app.get('/', (c) => c.html(ui));
 
@@ -22,7 +36,7 @@ export function startHttp(store: Store, port: number): Promise<Server> {
   });
   app.get('/api/v1/emails/wait', async (c) => {
     const { to, subject_contains, since_timestamp, timeout_ms } = c.req.query();
-    const e = await store.wait({ to, subject_contains, since: since_timestamp }, Math.min(Number(timeout_ms) || 30_000, 300_000));
+    const e = await store.wait({ to, subject_contains, since: since_timestamp }, parseTimeout(timeout_ms), c.req.raw.signal);
     return e ? c.json(summarize(e)) : c.json({ timed_out: true }, 408);
   });
   app.get('/api/v1/emails/:id', (c) => {
@@ -49,8 +63,12 @@ export function startHttp(store: Store, port: number): Promise<Server> {
     store.on('email', (e) => push({ type: 'email', email: summarize(e) }));
     store.on('clear', () => push({ type: 'clear' }));
     server.on('upgrade', (req, socket, head) => {
-      const origin = req.headers.origin; // browsers always send it; block cross-site WebSocket hijack
-      if (req.url !== '/ws' || (origin && !LOCAL.has(new URL(origin).hostname))) return socket.destroy();
+      socket.on('error', () => {});
+      // browsers always send Origin; block cross-site WebSocket hijack. Must never throw: it would kill the process.
+      if (req.url !== '/ws' || !originAllowed(req.headers.origin)) {
+        socket.end(['HTTP/1.1 403 Forbidden', 'Connection: close', 'Content-Length: 0', '', ''].join('\r\n'));
+        return;
+      }
       wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
     });
   });

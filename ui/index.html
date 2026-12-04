@@ -60,9 +60,11 @@ $('#q').oninput=renderList;
 $('#clr').onclick=async()=>{await fetch(api,{method:'DELETE'})};
 function connect(){
   const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
-  ws.onmessage=m=>{const d=JSON.parse(m.data);
-    if(d.type==='email'){emails.unshift(d.email);renderList()}
-    else{emails=[];sel=cur=null;renderList();$('#main').replaceChildren(el('div',{id:'empty',textContent:'Inbox cleared'}))}};
+  ws.onmessage=async m=>{const d=JSON.parse(m.data);
+    if(d.type==='email'){if(!emails.some(e=>e.id===d.email.id)){emails.unshift(d.email);renderList()}} // de-dupe: load() and the first push can overlap
+    else{ // a (possibly filtered) clear: re-fetch instead of assuming everything is gone
+      await load();
+      if(sel&&!emails.some(e=>e.id===sel)){sel=cur=null;$('#main').replaceChildren(el('div',{id:'empty',textContent:'That email was cleared'}))}}};
   ws.onclose=()=>setTimeout(()=>{connect();load()},1000);
 }
 load();connect();
