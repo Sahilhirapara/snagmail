@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>otpcatch</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;display:flex;height:100vh;color:#1a1a1a}
+#side{width:340px;border-right:1px solid #ddd;display:flex;flex-direction:column}
+#bar{display:flex;gap:6px;padding:8px;border-bottom:1px solid #ddd}#bar input{flex:1;padding:6px}
+#list{overflow:auto;flex:1}.row{padding:8px 10px;border-bottom:1px solid #eee;cursor:pointer}
+.row:hover{background:#f5f5f5}.row.sel{background:#e8f0fe}.row b,.row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row small{color:#666}.otp{font:600 12px monospace;background:#fff3c4;padding:1px 5px;border-radius:3px}
+#main{flex:1;display:flex;flex-direction:column;min-width:0}#head{padding:12px;border-bottom:1px solid #ddd}
+#head h2{margin:0 0 6px;font-size:16px}#head .meta{color:#666;font-size:12px}#pins{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{padding:5px 10px;cursor:pointer}#otpbtn{font:600 16px monospace;background:#fff3c4;border:1px solid #e0c96a}
+#tabs{display:flex;gap:2px;padding:6px 12px 0;border-bottom:1px solid #ddd}#tabs button{border:1px solid #ddd;border-bottom:0;background:#fafafa}#tabs .on{background:#fff;font-weight:600}
+#body{flex:1;overflow:auto;min-height:0}iframe{width:100%;height:100%;border:0}pre{margin:0;padding:12px;white-space:pre-wrap;word-break:break-word}
+#empty{margin:auto;color:#888}
+@media(prefers-color-scheme:dark){body{background:#181818;color:#e8e8e8}#side,#bar,#head,#tabs,.row{border-color:#333}.row:hover{background:#222}.row.sel{background:#1f2f4a}#tabs button{background:#222;color:#ddd;border-color:#333}#tabs .on{background:#181818}.row small{color:#999}}
+</style>
+<div id="side"><div id="bar"><input id="q" placeholder="Search recipient / subject"><button id="clr">Clear</button></div><div id="list"></div></div>
+<div id="main"><div id="empty">Waiting for mail on SMTP… point your app at 127.0.0.1:1025</div></div>
+<script>
+const $=s=>document.querySelector(s),api='/api/v1/emails';
+let emails=[],sel=null,cur=null,tab='html';
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+async function load(){emails=await (await fetch(api)).json();renderList()}
+function renderList(){
+  const q=$('#q').value.toLowerCase(),L=$('#list');L.replaceChildren();
+  for(const e of emails){
+    if(q&&!(e.subject+e.envelope_to.join()).toLowerCase().includes(q))continue;
+    const r=el('div',{className:'row'+(e.id===sel?' sel':''),onclick:()=>open(e.id)},
+      el('b',{textContent:e.subject||'(no subject)'}),el('small',{textContent:'to '+e.to+' · '+new Date(e.received_at).toLocaleTimeString()}));
+    if(e.extracted_otp)r.append(el('span',{className:'otp',textContent:e.extracted_otp}));
+    L.append(r);
+  }
+}
+async function open(id){sel=id;cur=await (await fetch(api+'/'+id)).json();renderList();renderMain()}
+function renderMain(){
+  const e=cur,M=$('#main');M.replaceChildren();
+  const pins=el('div',{id:'pins'});
+  if(e.extracted_otp)pins.append(el('button',{id:'otpbtn',textContent:e.extracted_otp,title:'Click to copy',onclick:ev=>{navigator.clipboard.writeText(e.extracted_otp);ev.target.textContent='copied';setTimeout(()=>ev.target.textContent=e.extracted_otp,900)}}));
+  const links=e.action_links.filter(l=>l.type!=='unsubscribe'&&l.type!=='other');
+  const primary=links[0]||e.action_links.find(l=>l.type!=='unsubscribe');
+  if(primary)pins.append(el('a',{href:primary.url,target:'_blank',rel:'noopener',textContent:'Open: '+(primary.label||primary.type)}));
+  M.append(el('div',{id:'head'},el('h2',{textContent:e.subject}),
+    el('div',{className:'meta',textContent:`from ${e.from} → ${e.envelope_to.join(', ')}`}),pins));
+  const tabs=el('div',{id:'tabs'});
+  for(const [k,n] of [['html','HTML'],['text','Clean text'],['raw','Raw'],['json','JSON']])
+    tabs.append(el('button',{textContent:n,className:tab===k?'on':'',onclick:()=>{tab=k;renderMain()}}));
+  M.append(tabs);
+  const B=el('div',{id:'body'});
+  if(tab==='html'){
+    // sandbox="" = no scripts; CSP blocks remote loads (tracking pixels)
+    const csp='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'">';
+    B.append(el('iframe',{sandbox:'',srcdoc:csp+(e.html||'<pre>'+e.clean_text.replace(/</g,'&lt;')+'</pre>')}));
+  }else B.append(el('pre',{textContent:tab==='text'?e.clean_text:tab==='raw'?e.raw:JSON.stringify({...e,html:undefined,raw:undefined},null,2)}));
+  M.append(B);
+}
+$('#q').oninput=renderList;
+$('#clr').onclick=async()=>{await fetch(api,{method:'DELETE'})};
+function connect(){
+  const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+  ws.onmessage=m=>{const d=JSON.parse(m.data);
+    if(d.type==='email'){emails.unshift(d.email);renderList()}
+    else{emails=[];sel=cur=null;renderList();$('#main').replaceChildren(el('div',{id:'empty',textContent:'Inbox cleared'}))}};
+  ws.onclose=()=>setTimeout(()=>{connect();load()},1000);
+}
+load();connect();
+</script>
