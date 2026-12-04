@@ -23,32 +23,47 @@ SMTP_SECURE=false
 
 ## MCP setup
 
-**Stdio** (the IDE launches otpcatch itself; it also starts the SMTP catcher and UI):
+**Stdio** (the client launches otpcatch itself; it also starts the SMTP catcher and UI):
 
 ```bash
-claude mcp add otpcatch -- npx -y otpcatch --mcp-stdio
+claude mcp add --transport stdio otpcatch -- npx -y otpcatch --mcp-stdio
 ```
 
-Cursor (`.cursor/mcp.json`) / Claude Desktop (`mcpServers`):
+Claude Code `.mcp.json`, Cursor `.cursor/mcp.json`, Claude Desktop (all use `mcpServers`):
 
 ```json
 { "mcpServers": { "otpcatch": { "command": "npx", "args": ["-y", "otpcatch", "--mcp-stdio"] } } }
 ```
 
-VS Code (`.vscode/mcp.json`):
+VS Code `.vscode/mcp.json` (this file uses `servers`, not `mcpServers`):
 
 ```json
 { "servers": { "otpcatch": { "type": "stdio", "command": "npx", "args": ["-y", "otpcatch", "--mcp-stdio"] } } }
 ```
 
-**HTTP** (run `npx otpcatch` yourself, then connect; use this if several windows/agents share one inbox):
+**HTTP** (run `npx otpcatch` yourself, then connect; use this when several windows/agents share one inbox):
 
 ```bash
 claude mcp add --transport http otpcatch http://127.0.0.1:8025/mcp
 ```
 
-Cursor: `{ "mcpServers": { "otpcatch": { "url": "http://127.0.0.1:8025/mcp" } } }`
-VS Code: `{ "servers": { "otpcatch": { "type": "http", "url": "http://127.0.0.1:8025/mcp" } } }`
+Claude Code `.mcp.json`:
+
+```json
+{ "mcpServers": { "otpcatch": { "type": "http", "url": "http://127.0.0.1:8025/mcp" } } }
+```
+
+Cursor `.cursor/mcp.json`:
+
+```json
+{ "mcpServers": { "otpcatch": { "url": "http://127.0.0.1:8025/mcp" } } }
+```
+
+VS Code `.vscode/mcp.json`:
+
+```json
+{ "servers": { "otpcatch": { "type": "http", "url": "http://127.0.0.1:8025/mcp" } } }
+```
 
 Only one otpcatch can own the SMTP port. A second instance exits with an error; connect to the first one over HTTP instead.
 
