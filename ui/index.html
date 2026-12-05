@@ -116,6 +116,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 <header id="top">
   <div id="logo"><i>@</i>snagmail</div>
   <div id="status" role="status"><span id="dot"></span><span id="stxt">connecting…</span></div>
+  <span id="ver" class="mono" style="color:var(--muted);font-size:12px"></span>
   <div class="sp"></div>
   <button class="btn danger" id="clr" title="Delete every email">Clear inbox</button>
 </header>
@@ -133,7 +134,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 <script>
 const $=s=>document.querySelector(s), api='/api/v1/emails';
 const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
-let emails=[], sel=null, cur=null, tab='html';
+let emails=[], sel=null, cur=null, tab='html', info=null; // info: /api/v1/info (real SMTP port, version)
+// The hostname this page was opened with is the one the app can reach too (localhost -> the explicit 127.0.0.1 we document).
+const smtpHost=()=>location.hostname==='localhost'?'127.0.0.1':location.hostname;
 const seen=new Set();
 
 /* ---------- helpers ---------- */
@@ -187,7 +190,7 @@ function renderEmpty(){
     el('div',{className:'pulse'},el('b')),
     el('h2',{textContent:'Waiting for mail'}),
     el('p',{textContent:'Point your app at this catcher. Nothing ever leaves your machine.'}),
-    el('pre',{className:'mono',textContent:'SMTP_HOST=127.0.0.1\nSMTP_PORT=1025\nSMTP_SECURE=false'})));
+    el('pre',{className:'mono',textContent:'SMTP_HOST='+smtpHost()+'\nSMTP_PORT='+(info&&info.smtp_port||1025)+'\nSMTP_SECURE=false'})));
 }
 function renderMain(){
   const e=cur;if(!e)return renderEmpty();
@@ -273,6 +276,7 @@ document.addEventListener('keydown',ev=>{
 setInterval(renderList,30000); // refresh relative times
 
 renderEmpty();
+fetch('/api/v1/info').then(r=>r.json()).then(i=>{info=i;$('#ver').textContent='v'+i.version;if(!cur)renderEmpty()}).catch(()=>{});
 load().then(()=>{if(!sel&&emails[0])open(emails[0].id)}); // page opened with mail already waiting: show the newest
 connect();
 </script>

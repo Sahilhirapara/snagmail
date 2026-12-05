@@ -1,6 +1,6 @@
 {
   "name": "snagmail",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local SMTP catcher + MCP server that hands OTP codes and verification links to AI agents.",
   "type": "module",
   "bin": {
@@ -11,12 +11,12 @@
     "ui"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19.0"
   },
   "scripts": {
     "dev": "tsx src/cli.ts",
     "build": "tsc",
-    "test": "node --import tsx --test test/extractor.test.ts test/extract.regress.test.ts test/store.test.ts test/e2e.test.ts test/http.regress.test.ts test/cli.test.ts",
+    "test": "node --import tsx --test test/extractor.test.ts test/extract.regress.test.ts test/store.test.ts test/e2e.test.ts test/http.regress.test.ts test/cli.test.ts test/net.test.ts test/cli.host.test.ts",
     "prepublishOnly": "npm run build"
   },
   "license": "MIT",

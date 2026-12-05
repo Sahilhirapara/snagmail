@@ -10,7 +10,9 @@ Receive-only: it never sends mail. In-memory, no Docker, no database.
 npx snagmail
 ```
 
-- SMTP catcher: `127.0.0.1:1025`
+Needs Node.js 20.19 or newer.
+
+- SMTP catcher: `127.0.0.1:1025` (and `[::1]:1025`)
 - Web UI, REST API, MCP (`/mcp`): `http://127.0.0.1:8025`
 
 Point your app at it:
@@ -20,6 +22,8 @@ SMTP_HOST=127.0.0.1
 SMTP_PORT=1025
 SMTP_SECURE=false
 ```
+
+`SMTP_HOST=localhost` works too: by default snagmail listens on both `127.0.0.1` and `::1`, so it doesn't matter which one your OS resolves `localhost` to.
 
 ## MCP setup
 
@@ -86,6 +90,7 @@ Link types: `verify`, `reset_password`, `magic_link`, `unsubscribe`, `other`.
 ## CLI flags
 
 ```
+--host <addr>       Address to listen on (default: localhost = 127.0.0.1 and ::1)
 --smtp-port <port>  SMTP port (default 1025)
 --http-port <port>  Web UI, REST, /mcp port (default 8025)
 --mcp-stdio         Serve MCP over stdio (all logs go to stderr)
@@ -95,6 +100,17 @@ Link types: `verify`, `reset_password`, `magic_link`, `unsubscribe`, `other`.
 
 If the HTTP port is busy in `--mcp-stdio` mode, snagmail warns on stderr and keeps running without the UI.
 
+### Docker / WSL: `--host`
+
+Apps in a container or in WSL can't reach the host's `127.0.0.1`. Listen on every interface instead:
+
+```bash
+npx snagmail --host 0.0.0.0
+```
+
+then point the app at the host, e.g. `SMTP_HOST=host.docker.internal` (Docker Desktop) or the host's IP. snagmail prints a warning
+whenever `--host` isn't a loopback address, see [Security](#security). To bind one specific interface use its address, e.g. `--host 192.168.1.5`.
+
 ## REST API
 
 | Endpoint | |
@@ -103,13 +119,16 @@ If the HTTP port is busy in `--mcp-stdio` mode, snagmail warns on stderr and kee
 | `GET /api/v1/emails/wait?to=&subject_contains=&since_timestamp=&timeout_ms=` | long poll; `408` on timeout |
 | `GET /api/v1/emails/:id` | full email incl. `html`, `raw` |
 | `DELETE /api/v1/emails?to=` | clear all or filtered |
+| `GET /api/v1/info` | `{ smtp_port, http_port, host, version }` |
 | `WS /ws` | live feed (`email`, `clear`) |
 
 Example (CI): `curl "http://127.0.0.1:8025/api/v1/emails/wait?to=qa@test.local&timeout_ms=10000"`
 
 ## Security
 
-Binds to `127.0.0.1` only, validates `Host`/`Origin`, and the UI previews HTML in a script-less sandboxed iframe with remote loads blocked.
+By default it listens on loopback only (`127.0.0.1` and `::1`), validates the `Host` and `Origin` headers (DNS-rebinding and cross-site WebSocket protection), and the UI previews HTML in a script-less sandboxed iframe with remote loads blocked.
+
+**`--host` with a non-loopback address (e.g. `0.0.0.0`) removes that isolation.** SMTP, the REST API and `/mcp` have no authentication, so anyone who can reach the address can read every captured email, clear the inbox or inject mail. In that mode the `Host` allowlist is off (Docker reaches you as `host.docker.internal` or an IP) and the WebSocket only accepts same-origin pages. Use it on trusted networks only.
 
 ## Dev
 

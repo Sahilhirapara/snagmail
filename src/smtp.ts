@@ -1,12 +1,13 @@
 import { SMTPServer } from 'smtp-server';
 import { simpleParser, type AddressObject } from 'mailparser';
 import { cleanText, extractLinks, extractOtp } from './extract.js';
+import { type Bind, type Bound, bindAll, resolveBinds } from './net.js';
 import { type Store } from './store.js';
 
 const addr = (a?: AddressObject | AddressObject[]) => (a ? [a].flat().map((x) => x.text).join(', ') : '');
 
-export function startSmtp(store: Store, port: number): Promise<SMTPServer> {
-  const server = new SMTPServer({
+function makeServer(store: Store): SMTPServer {
+  return new SMTPServer({
     authOptional: true,
     disabledCommands: ['STARTTLS'],
     size: 25 * 1024 * 1024,
@@ -42,8 +43,20 @@ export function startSmtp(store: Store, port: number): Promise<SMTPServer> {
       });
     },
   });
-  return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', () => { server.off('error', reject); server.on('error', (e) => console.error('smtp:', e.message)); resolve(server); });
-  });
+}
+
+export function startSmtp(store: Store, port: number, binds: Bind[] = resolveBinds()): Promise<Bound<SMTPServer>> {
+  return bindAll(
+    binds,
+    (host) => new Promise<SMTPServer>((resolve, reject) => {
+      const server = makeServer(store);
+      server.once('error', reject);
+      server.listen(port, host, () => {
+        server.off('error', reject);
+        server.on('error', (e) => console.error('smtp:', e.message));
+        resolve(server);
+      });
+    }),
+    (server, done) => server.close(done),
+  );
 }

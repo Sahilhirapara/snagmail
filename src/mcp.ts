@@ -1,11 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { type Store, summarize } from './store.js';
+import { VERSION } from './version.js';
 
 const json = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v, null, 2) }] });
 
 export function buildMcp(store: Store): McpServer {
-  const s = new McpServer({ name: 'snagmail', version: '0.1.0' });
+  const s = new McpServer({ name: 'snagmail', version: VERSION });
 
   s.registerTool('wait_for_email', {
     description:
