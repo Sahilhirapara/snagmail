@@ -1,6 +1,6 @@
 {
   "name": "snagmail",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Local SMTP catcher + MCP server that hands OTP codes and verification links to AI agents.",
   "type": "module",
   "bin": {
