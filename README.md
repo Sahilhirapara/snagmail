@@ -1,5 +1,6 @@
 # snagmail
 
+[![CI](https://github.com/Sahilhirapara/snagmail/actions/workflows/ci.yml/badge.svg)](https://github.com/Sahilhirapara/snagmail/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/snagmail)](https://www.npmjs.com/package/snagmail)
 [![npm downloads](https://img.shields.io/npm/dm/snagmail)](https://www.npmjs.com/package/snagmail)
 [![MCP Registry](https://img.shields.io/badge/MCP_Registry-active-brightgreen)](https://registry.modelcontextprotocol.io/v0/servers?search=snagmail)
