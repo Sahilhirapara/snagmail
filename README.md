@@ -11,7 +11,10 @@ Local fake SMTP server + MCP server. Your app's outgoing test mail never leaves 
 OTP codes and verification links are extracted for you and handed to AI agents (MCP) or test suites (REST).
 Receive-only: it never sends mail. In-memory, no Docker, no database.
 
-<!-- DEMO_VIDEO_URL -->
+
+https://github.com/user-attachments/assets/7260d0c8-8c29-4759-ac42-2ae80ccbe215
+
+
 
 ## Quick start
 
