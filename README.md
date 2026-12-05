@@ -1,8 +1,16 @@
 # snagmail
 
+[![npm version](https://img.shields.io/npm/v/snagmail)](https://www.npmjs.com/package/snagmail)
+[![npm downloads](https://img.shields.io/npm/dm/snagmail)](https://www.npmjs.com/package/snagmail)
+[![MCP Registry](https://img.shields.io/badge/MCP_Registry-active-brightgreen)](https://registry.modelcontextprotocol.io/v0/servers?search=snagmail)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%3E%3D20.19.0-brightgreen)](https://nodejs.org)
+
 Local fake SMTP server + MCP server. Your app's outgoing test mail never leaves `localhost`;
 OTP codes and verification links are extracted for you and handed to AI agents (MCP) or test suites (REST).
 Receive-only: it never sends mail. In-memory, no Docker, no database.
+
+<!-- DEMO_VIDEO_URL -->
 
 ## Quick start
 
