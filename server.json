@@ -1,0 +1,26 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Sahilhirapara/snagmail",
+  "title": "snagmail",
+  "description": "Local SMTP catcher that hands OTP codes and magic links to AI agents and tests over MCP.",
+  "version": "0.1.0",
+  "websiteUrl": "https://github.com/Sahilhirapara/snagmail#readme",
+  "repository": {
+    "url": "https://github.com/Sahilhirapara/snagmail",
+    "source": "github",
+    "id": "1483614051"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "snagmail",
+      "version": "0.1.0",
+      "runtimeHint": "npx",
+      "transport": { "type": "stdio" },
+      "packageArguments": [
+        { "type": "named", "name": "--mcp-stdio" }
+      ]
+    }
+  ]
+}
