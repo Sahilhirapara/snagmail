@@ -20,15 +20,23 @@ export interface Bound<S> {
   servers: S[];
   /** Hosts that actually bound. */
   hosts: string[];
+  /** The port actually bound. With port 0 this is the OS-assigned one, shared by every host. */
+  port: number;
   /** Optional binds that failed, with the error code, so the caller can say why. */
   skipped: { host: string; code?: string; message: string }[];
   close(cb?: () => void): void;
 }
 
-/** Start one server per bind. A required bind failing closes the others and rethrows; an optional one is skipped. */
+/**
+ * Start one server per bind. A required bind failing closes the others and rethrows; an optional one is skipped.
+ * Port 0 asks the OS for a free port: the first bind resolves it (via portOf) and every later bind reuses that
+ * number, so 127.0.0.1 and ::1 always end up on the same port.
+ */
 export async function bindAll<S>(
   binds: Bind[],
-  start: (host: string) => Promise<S>,
+  port: number,
+  start: (host: string, port: number) => Promise<S>,
+  portOf: (s: S) => number,
   stop: (s: S, done: () => void) => void,
 ): Promise<Bound<S>> {
   const servers: S[] = [];
@@ -41,7 +49,9 @@ export async function bindAll<S>(
   };
   for (const b of binds) {
     try {
-      servers.push(await start(b.host));
+      const s = await start(b.host, port);
+      if (!servers.length) port = portOf(s);
+      servers.push(s);
       hosts.push(b.host);
     } catch (e) {
       if (!b.optional) { close(); throw e; }
@@ -49,5 +59,5 @@ export async function bindAll<S>(
       skipped.push({ host: b.host, code: err.code, message: err.message });
     }
   }
-  return { servers, hosts, skipped, close };
+  return { servers, hosts, port, skipped, close };
 }

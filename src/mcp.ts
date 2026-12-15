@@ -13,29 +13,33 @@ export function buildMcp(store: Store): McpServer {
 
   s.registerTool('wait_for_email', {
     description:
-      'Wait for a test email. Returns the NEWEST matching email already in the inbox, or blocks until a new one arrives (up to timeout_ms), with extracted_otp and action_links. Returns {timed_out:true} if nothing matches in time. Use it right after triggering a signup or password reset; use list_emails to browse and get_email to read a full body. For repeat tests on the same address, call clear_inbox first, pass since_timestamp, or use a unique recipient.',
+      'Wait for a test email. Returns the NEWEST matching email already in the inbox, or blocks until a new one arrives (up to timeout_ms), with extracted_otp and action_links. Returns {timed_out:true} if nothing matches in time. Use it right after triggering a signup or password reset; use list_emails to browse and get_email to read a full body. To avoid stale mail on repeat tests: pass after_id (the id of the last email you handled) or since_timestamp, set consume=true so the email is marked used and later waits skip it, call clear_inbox first, or use a unique recipient.',
     inputSchema: z.object({
       to: z.string().optional().describe(TO),
       subject_contains: z.string().optional().describe('Case-insensitive substring the subject must contain.'),
       timeout_ms: z.number().int().min(0).max(300_000).default(30_000).describe('Max milliseconds to wait (0 = only check the inbox, max 300000, default 30000).'),
       since_timestamp: z.string().optional().describe('ISO 8601 time, e.g. 2026-12-04T07:15:00Z; only mail received after it counts. Invalid values are rejected.'),
+      after_id: z.string().optional().describe('Only match emails received strictly after the email with this id (from a previous result). An unknown or evicted id is an error; call list_emails for a current id or omit after_id.'),
+      consume: z.boolean().default(false).describe('If true, mark the returned email as consumed before returning, so later waits skip it. Default false.'),
+      include_consumed: z.boolean().default(false).describe('If true, also match emails already consumed by an earlier consume=true wait. Default false: consumed mail is skipped.'),
     }),
-    annotations: READ_ONLY,
-  }, async ({ to, subject_contains, timeout_ms, since_timestamp }, ctx) => {
-    const e = await store.wait({ to, subject_contains, since: since_timestamp }, timeout_ms, ctx.mcpReq.signal);
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }, // consume=true changes state
+  }, async ({ to, subject_contains, timeout_ms, since_timestamp, after_id, consume, include_consumed }, ctx) => {
+    const e = await store.wait({ to, subject_contains, since: since_timestamp, after_id }, timeout_ms, ctx.mcpReq.signal, { consume, include_consumed });
     return json(e ? summarize(e) : { timed_out: true, timeout_ms });
   });
 
   s.registerTool('list_emails', {
-    description: 'List recent emails, newest first, without bodies: id, from, to, subject, extracted_otp, action_links, received_at. Read-only and returns immediately; use wait_for_email to wait for new mail and get_email for the full text of one message.',
+    description: 'List recent emails, newest first, without bodies: id, from, to, subject, extracted_otp, action_links, received_at, consumed. Read-only and returns immediately; use wait_for_email to wait for new mail and get_email for the full text of one message.',
     inputSchema: z.object({
       to: z.string().optional().describe(TO),
       limit: z.number().int().min(1).max(200).default(10).describe('Max emails to return (1-200, default 10).'),
+      unconsumed_only: z.boolean().default(false).describe('If true, omit emails already consumed by a consume=true wait. Every item has a consumed flag either way.'),
     }),
     annotations: READ_ONLY,
-  }, async ({ to, limit }) =>
-    json(store.list({ to }, limit).map(({ id, from, to, subject, extracted_otp, action_links, received_at }) =>
-      ({ id, from, to, subject, extracted_otp, action_links, received_at }))));
+  }, async ({ to, limit, unconsumed_only }) =>
+    json(store.list({ to, unconsumed_only }, limit).map(({ id, from, to, subject, extracted_otp, action_links, received_at, consumed }) =>
+      ({ id, from, to, subject, extracted_otp, action_links, received_at, consumed }))));
 
   s.registerTool('get_email', {
     description: 'Fetch one email by id (from list_emails or wait_for_email). Read-only. Returns an error with not_found if the id does not exist, for example after clear_inbox.',

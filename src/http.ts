@@ -31,6 +31,9 @@ export function parseTimeout(raw?: string): number {
   return Number.isFinite(n) && n >= 0 ? Math.min(n, 300_000) : 30_000;
 }
 
+/** Query-string boolean: only "true" or "1" are true. */
+export const parseBool = (raw?: string) => raw === 'true' || raw === '1';
+
 export interface HttpOptions {
   /** Reported by /api/v1/info so the UI can show the real SMTP port. */
   smtpPort?: number;
@@ -40,6 +43,7 @@ export type HttpHandle = Bound<Server> & { closeAllConnections(): void };
 
 export async function startHttp(store: Store, port: number, opts: HttpOptions = {}): Promise<HttpHandle> {
   const binds = opts.binds ?? resolveBinds();
+  let httpPort = port; // replaced by the real port once bound (port 0 = OS-assigned)
   const exposed = !binds.every((b) => isLoopback(b.host));
   // createMcpHonoApp turns on the Host/Origin (DNS-rebinding) guard only for a loopback `host`, and that guard
   // allows localhost, 127.0.0.1 and [::1]. Deliberately network-exposed (--host 0.0.0.0, LAN IP): no allowlist.
@@ -50,15 +54,19 @@ export async function startHttp(store: Store, port: number, opts: HttpOptions = 
   app.get('/', (c) => c.html(ui));
 
   app.get('/api/v1/info', (c) =>
-    c.json({ smtp_port: opts.smtpPort ?? null, http_port: port, host: binds.length > 1 ? 'localhost' : binds[0].host, version: VERSION }));
+    c.json({
+      smtp_port: opts.smtpPort ?? null, http_port: httpPort, host: binds.length > 1 ? 'localhost' : binds[0].host, version: VERSION,
+      max_emails: store.maxEmails, evicted_count: store.evictedCount,
+    }));
 
   app.get('/api/v1/emails', (c) => {
-    const { to, search, limit } = c.req.query();
-    return c.json(store.list({ to, search }, Math.min(Number(limit) || 50, 200)).map(summarize));
+    const { to, search, limit, unconsumed_only } = c.req.query();
+    return c.json(store.list({ to, search, unconsumed_only: parseBool(unconsumed_only) }, Math.min(Number(limit) || 50, 200)).map(summarize));
   });
   app.get('/api/v1/emails/wait', async (c) => {
-    const { to, subject_contains, since_timestamp, timeout_ms } = c.req.query();
-    const e = await store.wait({ to, subject_contains, since: since_timestamp }, parseTimeout(timeout_ms), c.req.raw.signal);
+    const { to, subject_contains, since_timestamp, timeout_ms, after_id, consume, include_consumed } = c.req.query();
+    const e = await store.wait({ to, subject_contains, since: since_timestamp, after_id }, parseTimeout(timeout_ms), c.req.raw.signal,
+      { consume: parseBool(consume), include_consumed: parseBool(include_consumed) });
     return e ? c.json(summarize(e)) : c.json({ timed_out: true }, 408);
   });
   app.get('/api/v1/emails/:id', (c) => {
@@ -79,11 +87,13 @@ export async function startHttp(store: Store, port: number, opts: HttpOptions = 
   const push = (m: unknown) => wss.clients.forEach((ws) => ws.send(JSON.stringify(m)));
   store.on('email', (e) => push({ type: 'email', email: summarize(e) }));
   store.on('clear', () => push({ type: 'clear' }));
+  store.on('evict', (id: string) => push({ type: 'evict', id })); // ring buffer dropped it: the UI must too
 
   const bound = await bindAll<Server>(
     binds,
-    (host) => new Promise<Server>((resolve, reject) => {
-      const server = serve({ fetch: app.fetch, port, hostname: host }) as Server;
+    port,
+    (host, p) => new Promise<Server>((resolve, reject) => {
+      const server = serve({ fetch: app.fetch, port: p, hostname: host }) as Server;
       server.once('error', reject);
       server.once('listening', () => {
         server.off('error', reject);
@@ -99,7 +109,9 @@ export async function startHttp(store: Store, port: number, opts: HttpOptions = 
         resolve(server);
       });
     }),
+    (server) => (server.address() as { port: number }).port,
     (server, done) => { server.closeAllConnections(); server.close(() => done()); },
   );
+  httpPort = bound.port;
   return { ...bound, closeAllConnections: () => bound.servers.forEach((s) => s.closeAllConnections()) };
 }

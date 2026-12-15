@@ -7,6 +7,7 @@ import { Store } from '../src/store.ts';
 import { startSmtp } from '../src/smtp.ts';
 import { originAllowed, startHttp } from '../src/http.ts';
 import { fmtHosts, isLoopback, resolveBinds } from '../src/net.ts';
+import { freePort } from './helpers.ts';
 
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const hasV6 = await new Promise<boolean>((res) => {
@@ -15,10 +16,11 @@ const hasV6 = await new Promise<boolean>((res) => {
 });
 const skipV6 = hasV6 ? false : 'IPv6 loopback not available on this machine';
 
-const SP = 24025, HP = 30025;
 const store = new Store(50);
-const smtp = await startSmtp(store, SP);
-const http = await startHttp(store, HP, { smtpPort: SP });
+const smtp = await startSmtp(store, 0);
+const SP = smtp.port;
+const http = await startHttp(store, 0, { smtpPort: SP });
+const HP = http.port;
 after(() => { http.close(); smtp.close(); });
 
 const send = (host: string, to: string) =>
@@ -70,9 +72,10 @@ test('#7 WS: [::1] origin ok, DNS-rebinding origin (Origin == Host == attacker) 
 });
 test('#7 an optional ::1 bind that fails (port taken) is skipped, startup still succeeds', { skip: skipV6 }, async () => {
   const blocker = net.createServer();
-  await new Promise<void>((r) => blocker.listen(24026, '::1', r));
+  await new Promise<void>((r) => blocker.listen(0, '::1', r));
+  const taken = (blocker.address() as net.AddressInfo).port;
   try {
-    const s = await startSmtp(new Store(), 24026);
+    const s = await startSmtp(new Store(), taken);
     assert.deepEqual(s.hosts, ['127.0.0.1']);
     assert.equal(s.skipped.length, 1);
     assert.equal(s.skipped[0].code, 'EADDRINUSE');
@@ -98,9 +101,10 @@ test('#18 exposed mode: same-origin WS allowed, cross-origin and malformed refus
   assert.equal(originAllowed('http://192.168.1.5:8025', { exposed: false, host: '192.168.1.5:8025' }), false);
 });
 test('#18 a required bind that fails rejects and releases the ones already bound', async () => {
-  await assert.rejects(startSmtp(new Store(), 24027, [{ host: '127.0.0.1', optional: false }, { host: '203.0.113.9', optional: false }]));
+  const port = await freePort();
+  await assert.rejects(startSmtp(new Store(), port, [{ host: '127.0.0.1', optional: false }, { host: '203.0.113.9', optional: false }]));
   const probe = net.createServer();
-  await new Promise<void>((res, rej) => probe.once('error', rej).listen(24027, '127.0.0.1', res)); // would throw EADDRINUSE if leaked
+  await new Promise<void>((res, rej) => probe.once('error', rej).listen(port, '127.0.0.1', res)); // would throw EADDRINUSE if leaked
   await new Promise((r) => probe.close(r));
 });
 
@@ -108,7 +112,7 @@ test('#18 a required bind that fails rejects and releases the ones already bound
 test('#19 GET /api/v1/info', async () => {
   const r = await fetch(`http://127.0.0.1:${HP}/api/v1/info`);
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { smtp_port: SP, http_port: HP, host: 'localhost', version: VERSION });
+  assert.deepEqual(await r.json(), { smtp_port: SP, http_port: HP, host: 'localhost', version: VERSION, max_emails: 50, evicted_count: 0 });
 });
 test('#19 the UI reads its SMTP hint from /api/v1/info instead of hard-coding it', async () => {
   const html = await (await fetch(`http://127.0.0.1:${HP}/`)).text();

@@ -244,8 +244,11 @@ function connect(){
   ws.onopen=()=>setStatus(true);
   ws.onmessage=async m=>{const d=JSON.parse(m.data);
     if(d.type==='email'){
-      if(!emails.some(e=>e.id===d.email.id)){emails.unshift(d.email);renderList()} // de-dupe: load() and the first push can overlap
+      if(!emails.some(e=>e.id===d.email.id)){emails.unshift(d.email);if(info&&info.max_emails&&emails.length>info.max_emails)emails.length=info.max_emails;renderList()} // de-dupe: load() and the first push can overlap; never outgrow the server buffer
       if(!sel)open(d.email.id); // nothing open yet: show the new mail straight away
+    }else if(d.type==='evict'){ // the server ring buffer dropped it: drop the row and, if it was open, the pane
+      emails=emails.filter(e=>e.id!==d.id);seen.delete(d.id);renderList();
+      if(sel===d.id){sel=cur=null;renderEmpty()}
     }else{ // a (possibly filtered) clear: re-fetch instead of assuming everything is gone
       await load();
       if(sel&&!emails.some(e=>e.id===sel)){sel=cur=null;renderEmpty()}

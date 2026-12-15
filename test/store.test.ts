@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { FilterError, Store, matches, type Email } from '../src/store.ts';
 
 const base = { from: 'a@b.c', to: 'x@y.z', envelope_to: ['x@y.z'], header_to: '', cc: '', subject: 's', extracted_otp: null, action_links: [], clean_text: '', html: '', raw: '', attachments: [] };
-const mk = (): Omit<Email, 'id' | 'received_at'> => ({ ...base });
+const mk = (): Omit<Email, 'id' | 'received_at' | 'consumed'> => ({ ...base });
 const fake = { ...base, id: 'msg_1', received_at: '2026-12-04T07:15:32.784Z' } as Email;
 
 // #3
@@ -67,4 +67,52 @@ test('#15 already-aborted signal resolves null without a listener', async () => 
   const s = new Store();
   assert.equal(await s.wait({ to: 'nobody@x' }, 60_000, AbortSignal.abort()), null);
   assert.equal(s.listenerCount('email'), 0);
+});
+
+// #13 server side: eviction is announced so the UI can drop the row
+test('#13 ring-buffer eviction emits "evict" with the dropped id and counts it', () => {
+  const s = new Store(2);
+  const evicted: string[] = [];
+  s.on('evict', (id: string) => evicted.push(id));
+  const a = s.add(mk()), b = s.add(mk());
+  assert.deepEqual(evicted, []);
+  const c = s.add(mk());
+  assert.deepEqual(evicted, [a.id]);
+  assert.equal(s.evictedCount, 1);
+  assert.equal(s.get(a.id), undefined);
+  assert.ok(s.get(b.id) && s.get(c.id));
+  assert.equal(s.maxEmails, 2);
+});
+test('#13 clear() is not an eviction', () => {
+  const s = new Store(5);
+  let n = 0;
+  s.on('evict', () => n++);
+  s.add(mk()); s.add(mk());
+  s.clear();
+  assert.equal(n, 0);
+  assert.equal(s.evictedCount, 0);
+});
+
+// #16 memory is bounded by bytes, not only by count
+test('#16 byte budget evicts the oldest emails; the newest is always kept', () => {
+  const big = (n: number) => ({ ...mk(), raw: 'x'.repeat(n) });
+  const s = new Store(1000, 1000); // 1000-char budget
+  const first = s.add(big(400)), second = s.add(big(400));
+  assert.equal(s.evictedCount, 0);
+  const third = s.add(big(400)); // 1200 > 1000 -> oldest goes
+  assert.equal(s.evictedCount, 1);
+  assert.equal(s.get(first.id), undefined);
+  assert.ok(s.get(second.id) && s.get(third.id));
+  const huge = s.add(big(5000)); // alone exceeds the budget: everything older goes, the newest stays
+  assert.equal(s.list({}, 10).length, 1);
+  assert.equal(s.list({}, 10)[0].id, huge.id);
+  assert.equal(s.evictedCount, 3);
+});
+test('#16 clear() releases the byte budget', () => {
+  const s = new Store(1000, 1000);
+  s.add({ ...mk(), raw: 'x'.repeat(900) });
+  s.clear();
+  s.add({ ...mk(), raw: 'x'.repeat(900) });
+  s.add({ ...mk(), raw: 'x'.repeat(50) });
+  assert.equal(s.evictedCount, 0, 'cleared bytes must not count against the budget');
 });

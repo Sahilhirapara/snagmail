@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
 import os from 'node:os';
+import { freePort } from './helpers.ts';
 
 const kids: ChildProcess[] = [];
 after(() => kids.forEach((k) => k.kill()));
@@ -42,12 +43,12 @@ const up = (port: number, host: string, origin: string) => raw(port, '127.0.0.1'
 
 // ---- #18
 test('#18 --host 0.0.0.0: loud warning, reachable, Host check relaxed, /info reports it', async () => {
-  const [sp, hp] = [36025, 42025];
+  const [sp, hp] = [await freePort(), await freePort()];
   const { p, o } = start(['--host', '0.0.0.0', '--smtp-port', String(sp), '--http-port', String(hp)]);
   await ready(o);
   assert.match(o.err, /WARNING: listening on 0\.0\.0\.0/);
   assert.match(o.err, /no authentication/);
-  assert.match(o.err, /SMTP catching on 0\.0\.0\.0:36025/);
+  assert.match(o.err, new RegExp(`SMTP catching on 0\\.0\\.0\\.0:${sp}`));
   assert.match(await get(hp, 'host.docker.internal:' + hp), / 200 /); // Docker's name for the host: not blocked
   assert.match(await get(hp, `192.168.9.9:${hp}`), / 200 /);
   const info = await (await fetch(`http://127.0.0.1:${hp}/api/v1/info`)).json() as { host: string; smtp_port: number };
@@ -61,7 +62,7 @@ test('#18 --host 0.0.0.0: loud warning, reachable, Host check relaxed, /info rep
 });
 
 test('#18 default (no --host): no warning, foreign Host refused', async () => {
-  const [sp, hp] = [36026, 42026];
+  const [sp, hp] = [await freePort(), await freePort()];
   const { p, o } = start(['--smtp-port', String(sp), '--http-port', String(hp)]);
   await ready(o);
   assert.doesNotMatch(o.err, /WARNING/);
@@ -71,18 +72,18 @@ test('#18 default (no --host): no warning, foreign Host refused', async () => {
 });
 
 test('#18 --host 127.0.0.1 binds IPv4 only: no warning, nothing on ::1', async () => {
-  const [sp, hp] = [36027, 42027];
+  const [sp, hp] = [await freePort(), await freePort()];
   const { p, o } = start(['--host', '127.0.0.1', '--smtp-port', String(sp), '--http-port', String(hp)]);
   await ready(o);
   assert.doesNotMatch(o.err, /WARNING/);
-  assert.match(o.err, /SMTP catching on 127\.0\.0\.1:36027(?! and)/);
+  assert.match(o.err, new RegExp(`SMTP catching on 127\\.0\\.0\\.1:${sp}(?! and)`));
   assert.match(await get(hp, `127.0.0.1:${hp}`), / 200 /);
   if (hasV6) assert.equal(await raw(hp, '::1', ['GET / HTTP/1.1', `Host: [::1]:${hp}`]), 'ERR');
   p.kill();
 });
 
 test('#18 --host with an address this machine does not own fails clearly, exit 1', async () => {
-  const { p, o } = start(['--host', '203.0.113.9', '--smtp-port', '36028', '--http-port', '42028']);
+  const { p, o } = start(['--host', '203.0.113.9', '--smtp-port', String(await freePort()), '--http-port', String(await freePort())]);
   assert.equal(await exited(p), 1);
   assert.match(o.err, /SMTP failed/);
 });
@@ -97,10 +98,10 @@ test('#18 --host with no value / empty value prints usage, exit 1', async () => 
 
 // ---- #7 end to end through the real CLI
 test('#7 CLI default: logs both loopbacks and serves on [::1]', { skip: hasV6 ? false : 'no IPv6' }, async () => {
-  const [sp, hp] = [36029, 42029];
+  const [sp, hp] = [await freePort(), await freePort()];
   const { p, o } = start(['--smtp-port', String(sp), '--http-port', String(hp)]);
   await ready(o);
-  assert.match(o.err, /SMTP catching on 127\.0\.0\.1:36029 and \[::1\]:36029/);
+  assert.match(o.err, new RegExp(`SMTP catching on 127\\.0\\.0\\.1:${sp} and \\[::1\\]:${sp}`));
   assert.equal((await fetch(`http://[::1]:${hp}/api/v1/info`)).status, 200);
   p.kill();
 });

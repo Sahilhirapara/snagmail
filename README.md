@@ -88,28 +88,36 @@ Only one snagmail can own the SMTP port. A second instance exits with an error; 
 
 | Tool | Params |
 | :-- | :-- |
-| `wait_for_email` | `to` (`*` wildcard), `subject_contains`, `timeout_ms` (default 30000, max 300000), `since_timestamp` |
-| `list_emails` | `to`, `limit` (default 10) |
+| `wait_for_email` | `to` (`*` wildcard), `subject_contains`, `timeout_ms` (default 30000, max 300000), `since_timestamp`, `after_id`, `consume`, `include_consumed` |
+| `list_emails` | `to`, `limit` (default 10), `unconsumed_only` |
 | `get_email` | `id`, `format`: `clean_text` \| `html` \| `raw` |
 | `clear_inbox` | `to` |
 
 `wait_for_email` returns the **newest matching email already in the inbox**, or waits for a new one.
 For repeat tests on the same address, call `clear_inbox` first, pass `since_timestamp`, or use a unique recipient.
+
+**Avoiding stale codes.** Three optional, backward-compatible params on `wait_for_email`: `after_id` matches only mail received strictly after that email id (an unknown or evicted id is an error); `consume: true` marks the returned email as consumed before returning, atomically, so a second wait can't get the same code; consumed mail is skipped unless `include_consumed: true`. `list_emails` shows `consumed` on every item and `unconsumed_only: true` hides consumed ones.
 `to` matches the SMTP envelope recipient (so BCC works), case-insensitive.
 
-Result: `id, from, to, envelope_to, header_to, cc, subject, extracted_otp, action_links[{type,label,url}], clean_text, received_at`.
+Result: `id, from, to, envelope_to, header_to, cc, subject, extracted_otp, action_links[{type,label,url}], clean_text, received_at, consumed`.
 Link types: `verify`, `reset_password`, `magic_link`, `unsubscribe`, `other`.
 
 ## CLI flags
 
 ```
 --host <addr>       Address to listen on (default: localhost = 127.0.0.1 and ::1)
---smtp-port <port>  SMTP port (default 1025)
---http-port <port>  Web UI, REST, /mcp port (default 8025)
+--smtp-port <port>  SMTP port (default 1025; 0 = any free port)
+--http-port <port>  Web UI, REST, /mcp port (default 8025; 0 = any free port)
 --mcp-stdio         Serve MCP over stdio (all logs go to stderr)
 --no-ui             Skip the HTTP server (only with --mcp-stdio)
---max-emails <n>    Emails kept in memory (default 200)
+--max-emails <n>    Emails kept in memory (default 200); oldest are evicted first
+--json-startup      Print one JSON line {smtpPort,httpPort,host} on stdout once listening (not with --mcp-stdio)
+--starttls          Offer STARTTLS on SMTP (self-signed localhost certificate unless --tls-cert/--tls-key)
+--tls-cert <path>   PEM certificate for --starttls (use with --tls-key)
+--tls-key <path>    PEM private key for --starttls (use with --tls-cert)
 ```
+
+SMTP accepts `AUTH PLAIN`/`LOGIN` with any non-empty credentials (they are never stored or shown), so apps configured with SMTP auth just work. Memory is bounded: at most `--max-emails` emails and about 128 MiB in total, with a 10 MiB limit per message; an oversize message is rejected with `552`. For test harnesses, `--smtp-port 0 --http-port 0 --json-startup` picks free ports and prints them.
 
 If the HTTP port is busy in `--mcp-stdio` mode, snagmail warns on stderr and keeps running without the UI.
 
@@ -128,12 +136,12 @@ whenever `--host` isn't a loopback address, see [Security](#security). To bind o
 
 | Endpoint | |
 | :-- | :-- |
-| `GET /api/v1/emails?to=&search=&limit=` | list (no bodies) |
-| `GET /api/v1/emails/wait?to=&subject_contains=&since_timestamp=&timeout_ms=` | long poll; `408` on timeout |
+| `GET /api/v1/emails?to=&search=&limit=&unconsumed_only=` | list (no bodies); each item has `consumed` |
+| `GET /api/v1/emails/wait?to=&subject_contains=&since_timestamp=&timeout_ms=&after_id=&consume=&include_consumed=` | long poll; `408` on timeout, `400` on a bad `since_timestamp` or unknown `after_id` |
 | `GET /api/v1/emails/:id` | full email incl. `html`, `raw` |
 | `DELETE /api/v1/emails?to=` | clear all or filtered |
-| `GET /api/v1/info` | `{ smtp_port, http_port, host, version }` |
-| `WS /ws` | live feed (`email`, `clear`) |
+| `GET /api/v1/info` | `{ smtp_port, http_port, host, version, max_emails, evicted_count }` |
+| `WS /ws` | live feed (`email`, `clear`, `evict`) |
 
 Example (CI): `curl "http://127.0.0.1:8025/api/v1/emails/wait?to=qa@test.local&timeout_ms=10000"`
 

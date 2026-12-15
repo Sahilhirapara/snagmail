@@ -6,18 +6,37 @@ import { type Store } from './store.js';
 
 const addr = (a?: AddressObject | AddressObject[]) => (a ? [a].flat().map((x) => x.text).join(', ') : '');
 
-function makeServer(store: Store): SMTPServer {
+/** Per-message limit. Together with the Store's byte budget this keeps memory bounded. */
+export const MAX_MESSAGE_BYTES = 10 * 1024 * 1024;
+
+export interface SmtpOptions {
+  /** Override the per-message size limit (tests use a tiny one). */
+  maxSize?: number;
+  /** Offer STARTTLS with this key/cert (PEM). Omitted: STARTTLS stays disabled. */
+  tls?: { key: string; cert: string };
+}
+
+function makeServer(store: Store, opts: SmtpOptions): SMTPServer {
   return new SMTPServer({
     authOptional: true,
-    disabledCommands: ['STARTTLS'],
-    size: 25 * 1024 * 1024,
+    authMethods: ['PLAIN', 'LOGIN'],
+    allowInsecureAuth: true, // without this smtp-server hides AUTH on plain connections, and clients that send credentials fail
+    disabledCommands: opts.tls ? [] : ['STARTTLS'],
+    ...(opts.tls ? { key: opts.tls.key, cert: opts.tls.cert } : {}),
+    size: opts.maxSize ?? MAX_MESSAGE_BYTES,
     logger: false,
-    onAuth: (auth, _s, cb) => cb(null, { user: auth.username }), // catch-all: any creds accepted
+    // catch-all: any non-empty credentials are accepted. They are never stored: the session user is a constant.
+    onAuth: (auth, _s, cb) =>
+      auth.username && auth.password ? cb(null, { user: 'anonymous' }) : cb(new Error('Invalid username or password')),
     onData(stream, session, cb) {
       const chunks: Buffer[] = [];
       stream.on('data', (c: Buffer) => chunks.push(c));
       stream.on('end', async () => {
         try {
+          // smtp-server truncates an oversize body and flags it; storing the truncated mail would be silently wrong
+          if ((stream as unknown as { sizeExceeded?: boolean }).sizeExceeded) {
+            return cb(Object.assign(new Error('Message exceeds fixed maximum message size'), { responseCode: 552 }));
+          }
           const raw = Buffer.concat(chunks);
           // html-only mail: skip mailparser's html->text so our td-aware stripper in extract.ts runs
           const m = await simpleParser(raw, { skipHtmlToText: true });
@@ -45,18 +64,20 @@ function makeServer(store: Store): SMTPServer {
   });
 }
 
-export function startSmtp(store: Store, port: number, binds: Bind[] = resolveBinds()): Promise<Bound<SMTPServer>> {
+export function startSmtp(store: Store, port: number, binds: Bind[] = resolveBinds(), opts: SmtpOptions = {}): Promise<Bound<SMTPServer>> {
   return bindAll(
     binds,
-    (host) => new Promise<SMTPServer>((resolve, reject) => {
-      const server = makeServer(store);
+    port,
+    (host, p) => new Promise<SMTPServer>((resolve, reject) => {
+      const server = makeServer(store, opts);
       server.once('error', reject);
-      server.listen(port, host, () => {
+      server.listen(p, host, () => {
         server.off('error', reject);
         server.on('error', (e) => console.error('smtp:', e.message));
         resolve(server);
       });
     }),
+    (server) => (server.server.address() as { port: number }).port,
     (server, done) => server.close(done),
   );
 }

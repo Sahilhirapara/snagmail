@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
+import { freePort } from './helpers.ts';
 
 const run = (args: string[]) => spawn(process.execPath, ['--import', 'tsx', 'src/cli.ts', ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
 const collect = (p: ReturnType<typeof run>) => {
@@ -29,7 +30,7 @@ test('#10 unknown flag -> usage text + exit 1, no stack trace', async () => {
 });
 
 // #20
-for (const [flag, val] of [['--smtp-port', '0'], ['--http-port', '70000'], ['--max-emails', '0'], ['--smtp-port', 'abc']] as const) {
+for (const [flag, val] of [['--smtp-port', '70000'], ['--smtp-port', '1.5'], ['--http-port', '70000'], ['--max-emails', '0'], ['--smtp-port', 'abc']] as const) {
   test(`#20 ${flag} ${val} rejected`, async () => {
     const p = run([flag, val]);
     const o = collect(p);
@@ -41,7 +42,7 @@ for (const [flag, val] of [['--smtp-port', '0'], ['--http-port', '70000'], ['--m
 
 // #2
 test('#2 --mcp-stdio exits and frees its ports when stdin closes', async () => {
-  const [sp, hp] = [33025, 39025];
+  const [sp, hp] = [await freePort(), await freePort()];
   const p = run(['--mcp-stdio', '--smtp-port', String(sp), '--http-port', String(hp)]);
   const o = collect(p);
   for (let i = 0; i < 150 && !o.err.includes('MCP stdio ready'); i++) await new Promise((r) => setTimeout(r, 100));

@@ -6,10 +6,10 @@ import { Store } from '../src/store.ts';
 import { startSmtp } from '../src/smtp.ts';
 import { originAllowed, parseTimeout, startHttp } from '../src/http.ts';
 
-const SP = 23025, HP = 29025, B = `http://127.0.0.1:${HP}`;
 const store = new Store(100);
-const smtp = await startSmtp(store, SP);
-const http = await startHttp(store, HP);
+const smtp = await startSmtp(store, 0);
+const http = await startHttp(store, 0);
+const SP = smtp.port, HP = http.port, B = `http://127.0.0.1:${HP}`;
 after(() => { http.closeAllConnections(); http.close(); smtp.close(); });
 
 const mail = nodemailer.createTransport({ host: '127.0.0.1', port: SP, secure: false, ignoreTLS: true });
